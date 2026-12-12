@@ -1,0 +1,118 @@
+# =============================================================================
+# Flutter / Dart
+# =============================================================================
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+*.lock.tmp
+
+# Generated platform files
+**/Generated.xcconfig
+**/generated_plugin_registrant.dart
+**/ephemeral/
+**/Flutter/ephemeral/
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+
+# =============================================================================
+# 🔐 SECRETS / API KEYS — files that may contain keys, tokens or credentials
+# =============================================================================
+# Firebase (only if you add it later — harmless to keep)
+firebase_options.dart
+lib/firebase_options.dart
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+macos/Runner/GoogleService-Info.plist
+
+# Generic secret patterns
+.env
+.env.*
+!.env.example
+*.secret
+*.secrets
+secrets/
+secrets.*
+config/secrets.*
+*_credentials.*
+*credentials*.json
+!google-services.example.json
+!firebase_options.example.dart
+
+# Keys / certificates (Android release signing, etc.)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+key.properties.*
+
+# =============================================================================
+# Android / Gradle
+# =============================================================================
+**/.gradle/
+**/local.properties
+**/captures/
+**/outputs/
+**/.cxx/
+**/.externalNativeBuild/
+android/.kotlin/
+android/app/debug/
+android/app/profile/
+android/app/release/
+
+# =============================================================================
+# Windows build artifacts
+# =============================================================================
+windows/flutter/ephemeral/
+windows/runner/Debug/
+windows/runner/Release/
+windows/runner/x64/
+windows/runner/Win32/
+windows/runner/ARM64/
+
+# =============================================================================
+# IDE and editor files
+# =============================================================================
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# =============================================================================
+# Node.js (tooling, if any)
+# =============================================================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm/
+.pnpm-store/
+
+# =============================================================================
+# Locally built installers and packaged applications
+# =============================================================================
+installer_output/
+*.aab
+*.msi
+
+# =============================================================================
+# Logs and temporary files
+# =============================================================================
+*.log
+hs_err_pid*.log
+replay_pid*.log
+*.tmp
+*.bak
+*.orig

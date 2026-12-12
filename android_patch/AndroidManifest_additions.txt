@@ -1,0 +1,35 @@
+Add these lines inside <manifest> (above <application>) in android/app/src/main/AndroidManifest.xml:
+
+    <!-- Browsing files / apps (Send page) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+
+    <!-- Installing received APKs -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+
+    <!-- Direct connection (hotspot fallback) -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation"/>
+
+(If the manifest root does not declare xmlns:tools, none of the above needs it.)
+
+MainActivity.kt location: android/app/src/main/kotlin/<your/package/path>/MainActivity.kt
+
+Also required (if not already present):
+
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+
+Set minSdkVersion 23 in android/app/build.gradle. compileSdk must be 33 or newer (hotspot code uses the Android 13 APIs).
+Hotspot QR flow: the receiver needs "Nearby devices" (Android 13+) or Location (Android 12 and below, and Location must be ON)
+to create the hotspot. The sender gets a system "connect to this network" dialog the first time it joins (Android 10+).
+
+Wi-Fi Direct (optional hardware, so the app still installs on devices without it) - add next to the permissions:
+
+    <uses-feature android:name="android.hardware.wifi.direct" android:required="false"/>
