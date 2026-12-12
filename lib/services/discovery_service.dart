@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as pth;
+import 'package:path_provider/path_provider.dart';
 import '../models/models.dart';
+import 'socket_reader.dart';
 
 /// UDP broadcast discovery on the local network (Wi-Fi, hotspot, Wi-Fi Direct group).
 class DiscoveryService {
@@ -76,7 +81,8 @@ class DiscoveryService {
     return l.isEmpty ? null : l.first;
   }
 
-  Future<void> start({required String id, required String Function() name, String Function()? user, required DeviceKind kind, required int tcpPort}) async {
+  Future<void> start({required String id, required String Function() name, String Function()? user, String Function()? avatarHash, required DeviceKind kind, required int tcpPort}) async {
+    _avHashFn = avatarHash;
     _id = id;
     _userFn = user;
     _kind = kind;
@@ -108,11 +114,81 @@ class DiscoveryService {
     });
   }
 
+  // ------------------------------------------------------------- peer profile pictures
+  // The beacon only carries a short hash ('av') of the sender's picture. When a hash is new to us we download the
+  // (small, 256x256) picture once over the TCP port, verify the hash and cache it. Nothing is re-downloaded while
+  // the hash stays the same.
+  static const _maxAvatarBytes = 512 * 1024;
+  final Map<String, String> _avFile = {}; // peer id -> cached file
+  final Map<String, String> _avHave = {}; // peer id -> hash of that cached file
+  final Map<String, DateTime> _avFailAt = {}; // peer id -> last failed attempt
+  final Set<String> _avBusy = {};
+
+  String? _cachedAvatar(String id, String? hash) =>
+      (hash != null && hash.isNotEmpty && _avHave[id] == hash && _avFile[id] != null && File(_avFile[id]!).existsSync()) ? _avFile[id] : null;
+
+  void _syncAvatar(String id, String ip, int port, String hash) {
+    if (hash.isEmpty) {
+      // The peer removed its picture: forget the cached one.
+      final f = _avFile.remove(id);
+      _avHave.remove(id);
+      if (f != null) { try { File(f).deleteSync(); } catch (_) {} }
+      return;
+    }
+    if (_avHave[id] == hash || port == 0 || _avBusy.contains(id)) return;
+    final failed = _avFailAt[id];
+    if (failed != null && DateTime.now().difference(failed) < const Duration(seconds: 20)) return;
+    _avBusy.add(id);
+    () async {
+      Socket? t;
+      try {
+        t = await Socket.connect(ip, port, timeout: const Duration(seconds: 2));
+        t.write('{"type":"avatar"}\n');
+        await t.flush().timeout(const Duration(seconds: 2));
+        final r = SocketReader(t);
+        final h = jsonDecode(await r.readLine().timeout(const Duration(seconds: 5))) as Map<String, dynamic>;
+        final size = (h['size'] as num?)?.toInt() ?? 0;
+        if (h['type'] != 'avatar' || size <= 0 || size > _maxAvatarBytes) throw 'no avatar';
+        final out = BytesBuilder(copy: false);
+        while (out.length < size) {
+          final c = await r.readChunk(size - out.length).timeout(const Duration(seconds: 10));
+          if (c == null) throw 'closed';
+          out.add(c);
+        }
+        final bytes = out.takeBytes();
+        if (md5.convert(bytes).toString() != hash) throw 'hash mismatch';
+        final dir = Directory(pth.join((await getApplicationSupportDirectory()).path, 'peer_avatars'));
+        await dir.create(recursive: true);
+        final safeId = id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+        final file = File(pth.join(dir.path, '${safeId}_$hash.png'));
+        await file.writeAsBytes(bytes, flush: true);
+        final old = _avFile[id];
+        _avFile[id] = file.path;
+        _avHave[id] = hash;
+        _avFailAt.remove(id);
+        if (old != null && old != file.path) { try { File(old).deleteSync(); } catch (_) {} }
+        // Make the already-listed peer pick up its new picture.
+        final cur = peers[id];
+        if (cur != null) {
+          peers[id] = Peer(id: cur.id, name: cur.name, device: cur.device, ip: cur.ip, kind: cur.kind, port: cur.port, receiving: cur.receiving, avatarHash: hash, avatarPath: file.path);
+        }
+        onChange?.call();
+      } catch (_) {
+        _avFailAt[id] = DateTime.now();
+      } finally {
+        t?.destroy();
+        _avBusy.remove(id);
+      }
+    }();
+  }
+
   /// Handles one beacon, received by UDP broadcast OR by the TCP "hello" fallback below.
   void ingest(Map<String, dynamic> m, String ip) {
     if (m['app'] != 'zapshare' || m['id'] == _id) return;
     final old = peers[m['id']];
     final existed = old != null;
+    final av = '${m['av'] ?? ''}';
+    final port = (m['port'] as num?)?.toInt() ?? 0;
     peers[m['id']] = Peer(
       id: m['id'],
       name: ('${m['user'] ?? ''}').isNotEmpty ? m['user'] : m['name'],
@@ -121,8 +197,11 @@ class DiscoveryService {
       kind: m['kind'] == 'desktop' ? DeviceKind.desktop : DeviceKind.phone,
       port: m['port'],
       receiving: m['rx'] != false, // older builds send no 'rx' flag: treat them as visible
+      avatarHash: av,
+      avatarPath: _cachedAvatar(m['id'], av),
     );
-    if (!existed || old?.ip != ip || old?.receiving != (m['rx'] != false)) onChange?.call();
+    _syncAvatar(m['id'], ip, port, av);
+    if (!existed || old?.ip != ip || old?.receiving != (m['rx'] != false) || old?.avatarHash != av || old?.avatarPath != peers[m['id']]?.avatarPath) onChange?.call();
   }
 
   final Set<String> _helloBusy = {};
@@ -162,13 +241,14 @@ class DiscoveryService {
 
   late String Function() _nameFn;
   String Function()? _userFn;
+  String Function()? _avHashFn;
 
   Future<void> announce() async {
     final s = _sock;
     if (s == null) return;
     _name = _nameFn();
     final data = utf8.encode(jsonEncode({
-      'app': 'zapshare', 'id': _id, 'name': _name, 'user': _userFn?.call() ?? '',
+      'app': 'zapshare', 'id': _id, 'name': _name, 'user': _userFn?.call() ?? '', 'av': _avHashFn?.call() ?? '',
       'kind': _kind == DeviceKind.desktop ? 'desktop' : 'phone', 'port': _tcpPort,
       'rx': receivingNow?.call() ?? false,
     }));

@@ -43,7 +43,8 @@ class DirectBanner extends StatelessWidget {
     final m = a.connection;
     final l = a.direct;
     final st = m.state;
-    if (st == ConnState.idle) return const SizedBox.shrink();
+    // Only failures are shown (they carry the fix buttons); progress states like "Waiting for device…" are hidden.
+    if (st != ConnState.failed) return const SizedBox.shrink();
     // Plain same-network connection: no "Connected to <device>" banner (the device list already shows who is there).
     if (st == ConnState.connected && !l.active) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
@@ -150,7 +151,6 @@ class _DirectConnectScreenState extends State<DirectConnectScreen> {
       if (!mounted) return;
       final l = context.read<AppState>().direct;
       if (l.active || l.busy) return;
-      if (widget.autoStart) l.startHosting();
       if (u != null && _ssid.text.isNotEmpty) _joinFrom(u.queryParameters);
     });
   }
@@ -195,11 +195,6 @@ class _DirectConnectScreenState extends State<DirectConnectScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Connection'),
-        actions: [
-          if (l.active && !l.busy)
-            TextButton.icon(onPressed: l.disconnect, icon: const Icon(Icons.link_off_rounded), label: const Text('Disconnect')),
-          const SizedBox(width: 10),
-        ],
       ),
       body: Center(
         child: ConstrainedBox(
@@ -238,26 +233,94 @@ class _DirectConnectScreenState extends State<DirectConnectScreen> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Create a Wi‑Fi Direct group or hotspot (on the receiving device)', style: t.titleSmall),
-                  const SizedBox(height: 4),
-                  Text(Platform.isAndroid
-                      ? 'If the receiver cannot create one, create it on the sender instead.'
-                      : 'Windows will start its Mobile Hotspot. If it cannot, open the hotspot settings and turn it on manually.'),
-                  const SizedBox(height: 10),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    FilledButton.icon(
-                      onPressed: l.active || l.busy ? null : () => l.startHosting(wifiDirect: true),
-                      icon: const Icon(Icons.wifi_tethering_rounded),
-                      label: const Text('Create Wi‑Fi Direct group'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Create a Wi‑Fi Direct group or Hotspot',
+                      style: t.titleSmall,
                     ),
-                    OutlinedButton.icon(
-                      onPressed: l.active || l.busy ? null : () => l.startHosting(wifiDirect: false),
-                      icon: const Icon(Icons.wifi_rounded),
-                      label: const Text('Create hotspot'),
+                    const SizedBox(height: 4),
+                    Text(
+                      Platform.isAndroid
+                          ? 'If the receiver cannot create one, create it on the sender instead.'
+                          : 'Windows will start its Mobile Hotspot. If it cannot, open the hotspot settings and turn it on manually.',
                     ),
-                  ]),
-                ]),
+                    const SizedBox(height: 10),
+
+                    LayoutBuilder(
+                      builder: (context, c) {
+                        const buttonHeight = 56.0;
+
+                        Widget lbl(String s) => Text(
+                              s,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            );
+
+                        final buttons = <Widget>[
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              fixedSize: const Size.fromHeight(buttonHeight),
+                            ),
+                            onPressed: l.active || l.busy
+                                ? null
+                                : () => l.startHosting(wifiDirect: true),
+                            icon: const Icon(Icons.wifi_tethering_rounded),
+                            label: lbl('Create Wi‑Fi Direct group'),
+                          ),
+
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              fixedSize: const Size.fromHeight(buttonHeight),
+                            ),
+                            onPressed: l.active || l.busy
+                                ? null
+                                : () => l.startHosting(wifiDirect: false),
+                            icon: const Icon(Icons.wifi_rounded),
+                            label: lbl('Create Hotspot'),
+                          ),
+
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              fixedSize: const Size.fromHeight(buttonHeight),
+                            ),
+                            onPressed: l.active && !l.busy ? l.disconnect : null,
+                            icon: const Icon(Icons.link_off_rounded),
+                            label: lbl('Disconnect'),
+                          ),
+                        ];
+
+                        if (c.maxWidth >= 520) {
+                          // Wide screens: equal width and equal height.
+                          return Row(
+                            children: [
+                              for (var i = 0; i < buttons.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 8),
+                                Expanded(child: buttons[i]),
+                              ],
+                            ],
+                          );
+                        }
+
+                        // Narrow screens: full width and equal height.
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < buttons.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: buttons[i],
+                              ),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
             Card(
@@ -266,9 +329,10 @@ class _DirectConnectScreenState extends State<DirectConnectScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Join a hotspot (on the other device)', style: t.titleSmall),
                   const SizedBox(height: 4),
-                  Text(Platform.isAndroid
-                      ? 'Scan the sender\'s QR code.'
-                      : 'Type the network name and password shown on the sender\'s screen.'),
+                  if (!Platform.isAndroid)
+                    const Text(
+                      "Type the network name and password shown on the other device.",
+                    ),
                   const SizedBox(height: 10),
                   if (Platform.isAndroid)
                     OutlinedButton.icon(onPressed: l.active || l.busy ? null : _scan, icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('Scan QR code')),

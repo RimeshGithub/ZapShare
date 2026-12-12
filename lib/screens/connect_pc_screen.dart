@@ -81,7 +81,7 @@ class _ConnectToPcScreenState extends State<ConnectToPcScreen> {
           child: ListView(padding: const EdgeInsets.all(16), children: [
             const Text('This phone\'s hotspot has been turned off.'),
             const SizedBox(height: 8),
-            const Text('On the PC: open ZapShare, select the files, then click "Direct connection using Wi‑Fi direct or hotspot" and create the hotspot. '
+            const Text('On the PC: open ZapShare, select the files, then click "Direct connection using Wi‑Fi Direct or Hotspot" and create the hotspot. '
                 'Then scan the QR code shown on the PC, or type its network name and password below.'),
             const SizedBox(height: 12),
             const DirectBanner(),

@@ -26,7 +26,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> with SingleTickerProvider
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
   late final AppState _app;
   Timer? _wifiWatch;
-  int _restarts = 0;
   final _scroll = ScrollController();
 
   /// After "Other ways to connect" opens, scroll down so everything inside it is visible.
@@ -72,14 +71,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> with SingleTickerProvider
   void _onLink() {
     final l = _app.direct;
     if (!Platform.isAndroid || !l.lostHost || l.state != LinkState.idle || l.busy) return;
-    l.lostHost = false;
-    if (_restarts >= 3 || !mounted) return;
-    _restarts++;
-    Future.delayed(const Duration(seconds: 1), () async {
-      if (!mounted || _app.direct.active || _app.direct.busy) return;
-      if (!await _app.direct.wifiIsOn()) return; // the Wi-Fi watcher takes care of that case
-      if (mounted) _app.direct.startHosting();
-    });
+    l.lostHost = false; // no automatic restart: the person starts a new one from the Direct connection screen
   }
 
   @override
@@ -146,7 +138,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> with SingleTickerProvider
         children: [
           for (var i = 0; i < options.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            Align(alignment: Alignment.centerLeft, child: options[i]),
+            SizedBox(width: double.infinity, child: options[i]), // same width for every button
           ],
         ],
       ),

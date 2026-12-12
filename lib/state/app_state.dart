@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -46,7 +49,12 @@ class AppState extends ChangeNotifier {
   String deviceId = '', deviceName = '', downloadDir = '';
   String displayName = '';
   String? avatarPath;
+  /// Small (256x256 PNG) copy of the profile picture that is sent to nearby devices, and its hash ('' = none).
+  Uint8List? _shareAvatar;
+  String avatarHash = '';
   bool onboarded = false;
+  /// Android: the one-time "allow access to files" step that follows the profile step has been completed or skipped.
+  bool storageStepDone = true;
   ThemeMode themeMode = ThemeMode.system;
   String? localIp, startupError;
 
@@ -80,7 +88,9 @@ class AppState extends ChangeNotifier {
     deviceName = prefs.getString('name') ?? await detectDeviceName();
     displayName = prefs.getString('user') ?? '';
     avatarPath = prefs.getString('avatar');
+    await _buildShareAvatar();
     onboarded = prefs.getBool('onboarded') ?? false;
+    storageStepDone = !Platform.isAndroid || (prefs.getBool('storage_step') ?? false);
     var savedDir = prefs.getString('dir');
     // Older builds saved into the hidden Android/data folder; move those to the new default.
     if (Platform.isAndroid && savedDir != null && savedDir.contains('/Android/data/')) savedDir = null;
@@ -99,6 +109,7 @@ class AppState extends ChangeNotifier {
       ..downloadDir = (() => downloadDir)
       ..onOffer = _onOffer
       ..onHello = ((m, ip) => discovery.ingest(m, ip))
+      ..avatarBytes = (() => _shareAvatar)
       ..onItem = ((i) {
         transfers.insert(0, i);
         // A new incoming batch: show the transfers view on this device too.
@@ -138,7 +149,7 @@ class AppState extends ChangeNotifier {
     };
     try {
       await transfer.start();
-      await discovery.start(id: deviceId, name: () => deviceName, user: () => displayName, kind: isDesktop ? DeviceKind.desktop : DeviceKind.phone, tcpPort: TransferService.port);
+      await discovery.start(id: deviceId, name: () => deviceName, user: () => displayName, avatarHash: () => avatarHash, kind: isDesktop ? DeviceKind.desktop : DeviceKind.phone, tcpPort: TransferService.port);
     } catch (e) {
       startupError = 'Could not open network ports ($e). Allow ZapShare through the firewall.';
     }
@@ -194,6 +205,49 @@ class AppState extends ChangeNotifier {
     prefs.setString('avatar', dest);
   }
 
+  /// Builds the small picture other devices download: centre-cropped 256x256 PNG (a few tens of KB), plus its hash.
+  /// The hash goes into every discovery beacon so peers only download again when the picture really changed.
+  Future<void> _buildShareAvatar() async {
+    _shareAvatar = null;
+    avatarHash = '';
+    final path = validAvatar;
+    if (path == null) return;
+    try {
+      final src = await File(path).readAsBytes();
+      final buf = await ui.ImmutableBuffer.fromUint8List(src);
+      final desc = await ui.ImageDescriptor.encoded(buf);
+      final landscape = desc.width >= desc.height;
+      final codec = await desc.instantiateCodec(targetWidth: landscape ? null : 256, targetHeight: landscape ? 256 : null);
+      final img = (await codec.getNextFrame()).image;
+      final side = (img.width < img.height ? img.width : img.height).toDouble();
+      final rec = ui.PictureRecorder();
+      ui.Canvas(rec).drawImageRect(
+        img,
+        ui.Rect.fromLTWH((img.width - side) / 2, (img.height - side) / 2, side, side),
+        const ui.Rect.fromLTWH(0, 0, 256, 256),
+        ui.Paint()..filterQuality = ui.FilterQuality.high,
+      );
+      final out = await rec.endRecording().toImage(256, 256);
+      final data = await out.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return;
+      final bytes = data.buffer.asUint8List();
+      if (bytes.length > 400 * 1024) return; // never exceed what peers accept
+      _shareAvatar = bytes;
+      avatarHash = md5.convert(bytes).toString();
+    } catch (_) {
+      // Unsupported/corrupt image: it still shows locally, it just is not shared.
+    }
+  }
+
+  /// Ends the Android file-access step (granted or skipped) and, when access was granted, starts scanning right away.
+  Future<void> finishStorageStep({bool scan = true}) async {
+    if (storageStepDone) return;
+    storageStepDone = true;
+    prefs.setBool('storage_step', true);
+    notifyListeners();
+    if (scan && Platform.isAndroid) unawaited(library.init());
+  }
+
   Future<void> saveProfile({required String user, required String device, String? newAvatar, bool removeAvatar = false}) async {
     displayName = user.trim();
     deviceName = device.trim();
@@ -201,6 +255,7 @@ class AppState extends ChangeNotifier {
     prefs.setString('name', deviceName);
     if (removeAvatar) await _deleteAvatar();
     if (newAvatar != null) await _storeAvatar(newAvatar);
+    if (removeAvatar || newAvatar != null) await _buildShareAvatar();
     onboarded = true;
     prefs.setBool('onboarded', true);
     discovery.announce();
@@ -499,24 +554,30 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Is this device ready to receive right now? Only while the Receive screen is open (or while it is part of an
-  /// active temporary link / has just received files, so "send more" keeps working).
-  DateTime? _lastIncoming;
-  bool get acceptingFiles {
-    final role = connection.role;
-    if (role == ConnRole.receive) return true;
-    if (role == ConnRole.send) return false;
-    if (direct.state == LinkState.connected) return true;
-    final t = _lastIncoming;
-    return t != null && DateTime.now().difference(t) < const Duration(minutes: 10);
+  /// True while the Transfers screen is on screen (set by that screen itself).
+  bool transferScreenOpen = false;
+
+  void setTransferScreenOpen(bool open) {
+    if (transferScreenOpen == open) return;
+    transferScreenOpen = open;
+    _announceVisibility();
   }
 
-  /// Incoming transfers start immediately (no accept/decline prompt) but ONLY while this device is receiving.
-  Future<bool> _onOffer(IncomingOffer o) {
-    final ok = acceptingFiles;
-    if (ok) _lastIncoming = DateTime.now();
-    return Future.value(ok);
+  /// Tell nearby devices right away that this device became (in)visible. A single UDP broadcast can be lost,
+  /// so it is repeated a few times.
+  void _announceVisibility() {
+    discovery.announce();
+    for (final ms in [250, 700, 1400]) {
+      Future.delayed(Duration(milliseconds: ms), discovery.announce);
+    }
   }
+
+  /// Is this device listed under "Nearby devices" on other devices? ONLY while the Receive screen or the
+  /// Transfers screen is open. Everywhere else (Home, Files, Settings, Send, ...) it is hidden and refuses offers.
+  bool get acceptingFiles => connection.role == ConnRole.receive || transferScreenOpen;
+
+  /// Incoming transfers start immediately (no accept/decline prompt) but ONLY while this device is receiving.
+  Future<bool> _onOffer(IncomingOffer o) => Future.value(acceptingFiles);
 
   Future<void> cancelItem(TransferItem it) async {
     final wasWaiting = it.status == TStatus.waiting;

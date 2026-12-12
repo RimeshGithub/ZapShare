@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import '../core/utils.dart';
 import '../models/models.dart';
@@ -24,6 +25,8 @@ class TransferService {
   Future<bool> Function(IncomingOffer)? onOffer;
   void Function(TransferItem)? onItem, onDone;
   void Function(Map<String, dynamic>, String ip)? onHello; // discovery beacon delivered over TCP
+  /// Our (small, already resized) profile picture as PNG bytes, or null when we have none.
+  Uint8List? Function()? avatarBytes;
   late String Function() downloadDir, selfName;
   String selfId = '';
 
@@ -68,6 +71,16 @@ class TransferService {
         onHello?.call(h, s.remoteAddress.address);
       } else if (h['type'] == 'cancel') {
         _remoteCancel(h);
+      } else if (h['type'] == 'avatar') {
+        // A nearby device asks for our profile picture: reply with a header line, then the raw bytes.
+        final b = avatarBytes?.call();
+        if (b == null || b.isEmpty) {
+          s.write('{"type":"avatar","size":0}\n');
+        } else {
+          s.write('${jsonEncode({'type': 'avatar', 'size': b.length})}\n');
+          s.add(b);
+        }
+        await s.flush().timeout(const Duration(seconds: 10));
       }
     } catch (_) {
     } finally {

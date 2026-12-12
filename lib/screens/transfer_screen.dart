@@ -8,8 +8,35 @@ import '../widgets/widgets.dart';
 import 'direct_screen.dart';
 
 /// Opens by itself while files are being transferred (there is no Transfers tab any more).
-class TransferScreen extends StatelessWidget {
+/// While it is open this device is visible under "Nearby devices" on other devices (so "Send more" works both ways).
+class TransferScreen extends StatefulWidget {
   const TransferScreen({super.key});
+  @override
+  State<TransferScreen> createState() => _TransferScreenState();
+}
+
+class _TransferScreenState extends State<TransferScreen> {
+  late final AppState _app;
+
+  @override
+  void initState() {
+    super.initState();
+    _app = context.read<AppState>();
+    _app.setTransferScreenOpen(true);
+  }
+
+  @override
+  void dispose() {
+    _app.setTransferScreenOpen(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const _TransferBody();
+}
+
+class _TransferBody extends StatelessWidget {
+  const _TransferBody();
   @override
   Widget build(BuildContext context) {
     final a = context.watch<AppState>();

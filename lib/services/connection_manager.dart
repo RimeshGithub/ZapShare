@@ -130,19 +130,8 @@ class ConnectionManager {
         await _tick();
       }
     }
-    bool canHost() => role == ConnRole.receive && direct.supported && !direct.active && !direct.busy;
-    // Not on any network at all -> there is nothing to wait for, create the hotspot right away.
-    if (!hasNetwork && canHost()) {
-      await direct.startHosting();
-      return;
-    }
-    // Android AND Windows behave the same: already on a network, so still bring up Wi-Fi Direct automatically so the
-    // Receive screen shows the Wi-Fi Direct box + QR. No hotspot fallback here (a hotspot can knock a single-radio
-    // device off its Wi-Fi); if Wi-Fi Direct fails the normal LAN QR stays.
-    if (canHost()) {
-      await direct.startHosting(hotspotFallback: false);
-      return;
-    }
+    // A hotspot / Wi-Fi Direct group is NEVER started automatically. It is only created when the person taps
+    // "Create Wi-Fi Direct group" or "Create hotspot" on the Direct connection screen.
   }
 
   /// Sender opened the device list: search the current network, fall back to a hotspot if nothing shows up.

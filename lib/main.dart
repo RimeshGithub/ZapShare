@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'core/theme.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/shell.dart';
+import 'screens/storage_access_screen.dart';
 import 'state/app_state.dart';
 
 Future<void> main() async {
@@ -26,6 +27,7 @@ class ZapShareApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final mode = context.select<AppState, ThemeMode>((a) => a.themeMode);
     final onboarded = context.select<AppState, bool>((a) => a.onboarded);
+    final storageDone = context.select<AppState, bool>((a) => a.storageStepDone);
     return MaterialApp(
       title: 'ZapShare',
       debugShowCheckedModeBanner: false,
@@ -51,7 +53,11 @@ class ZapShareApp extends StatelessWidget {
           ),
         );
       },
-      home: onboarded ? const Shell(key: ValueKey('shell')) : const OnboardingScreen(key: ValueKey('onboarding')),
+      home: !onboarded
+          ? const OnboardingScreen(key: ValueKey('onboarding'))
+          : !storageDone
+              ? const StorageAccessScreen(key: ValueKey('storage'))
+              : const Shell(key: ValueKey('shell')),
     );
   }
 }

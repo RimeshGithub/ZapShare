@@ -12,7 +12,11 @@ class Peer {
   DateTime lastSeen = DateTime.now();
   /// True only while that device is on its Receive screen (or otherwise ready to accept files).
   final bool receiving;
-  Peer({required this.id, required this.name, required this.ip, required this.kind, required this.port, this.device, this.receiving = true});
+  /// Hash of the peer's profile picture as announced in its beacon ('' / null = no picture).
+  final String? avatarHash;
+  /// Local file with that peer's picture once downloaded (null = not available yet -> show the device icon).
+  final String? avatarPath;
+  Peer({required this.id, required this.name, required this.ip, required this.kind, required this.port, this.device, this.receiving = true, this.avatarHash, this.avatarPath});
 }
 
 enum FileCategory { image, video, audio, document, apk, archive, other }

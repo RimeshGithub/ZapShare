@@ -10,6 +10,7 @@ import '../services/connection_manager.dart';
 import '../services/direct_link.dart';
 import '../core/theme.dart';
 import '../state/app_state.dart';
+import '../widgets/profile_widgets.dart';
 import '../widgets/ui.dart';
 import '../widgets/direct_connect_button.dart';
 import 'connect_pc_screen.dart';
@@ -135,7 +136,7 @@ class _DevicesScreenState extends State<DevicesScreen> with SingleTickerProvider
         children: [
           for (var i = 0; i < options.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            Align(alignment: Alignment.centerLeft, child: options[i]),
+            SizedBox(width: double.infinity, child: options[i]), // same width for every button
           ],
         ],
       ),
@@ -213,7 +214,9 @@ class _DevicesScreenState extends State<DevicesScreen> with SingleTickerProvider
               child: SoftCard(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(children: [
-                  IconBadge(p.kind == DeviceKind.desktop ? Icons.computer_rounded : Icons.smartphone_rounded, size: 48),
+                  p.avatarPath != null
+                      ? ProfileAvatar(name: p.name, seed: p.id, path: p.avatarPath, radius: 24)
+                      : IconBadge(p.kind == DeviceKind.desktop ? Icons.computer_rounded : Icons.smartphone_rounded, size: 48),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -12,11 +12,11 @@ class DirectConnectButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const icon = Icon(Icons.wifi_tethering_rounded);
-    const label = Text('Direct connection using Wi‑Fi direct or hotspot');
+    const label = Text('Direct connection using Wi‑Fi Direct or Hotspot');
 
     if (Platform.isWindows) {
       return Tooltip(
-        message: 'Connect directly using Wi‑Fi direct or hotspot (no internet needed)',
+        message: 'Connect directly using Wi‑Fi Direct or Hotspot (no internet needed)',
         child: FilledButton.icon(
           style: FilledButton.styleFrom(
             minimumSize: const Size(240, 52),
