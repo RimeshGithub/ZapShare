@@ -382,7 +382,9 @@ class _PhotoViewerState extends State<PhotoViewer> {
         title: Text('${cur + 1} / ${files.length}', style: const TextStyle(fontSize: 16)),
         actions: [
           IconButton(tooltip: 'Open with', icon: const Icon(Icons.open_in_new_rounded), onPressed: () => openReceived(context, f.path)),
+          const SizedBox(width: 12),
           IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
+          const SizedBox(width: 12),
         ],
       ),
       extendBodyBehindAppBar: true,
