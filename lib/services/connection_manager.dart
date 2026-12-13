@@ -130,8 +130,8 @@ class ConnectionManager {
         await _tick();
       }
     }
-    // A hotspot / Wi-Fi Direct group is NEVER started automatically. It is only created when the person taps
-    // "Create Wi-Fi Direct group" or "Create hotspot" on the Direct connection screen.
+    // The Wi-Fi Direct group / hotspot is started by ReceiveScreen right after this check finishes
+    // (see _startReceivingAndHost); it can also be created manually on the Direct connection screen.
   }
 
   /// Sender opened the device list: search the current network, fall back to a hotspot if nothing shows up.

@@ -41,8 +41,8 @@ class _ReceiveScreenState extends State<ReceiveScreen> with SingleTickerProvider
   void initState() {
     super.initState();
     _app = context.read<AppState>();
-    // Check for a shared network; if there is none, the temporary hotspot is created right away.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _app.connection.startReceiving());
+    // Check for a shared network, then start Wi-Fi Direct (falling back to a hotspot) automatically.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startReceivingAndHost());
     _app.direct.addListener(_onLink);
     // Android: if Wi-Fi gets switched off while receiving, go back Home and tell the person.
     if (Platform.isAndroid) {
@@ -65,6 +65,17 @@ class _ReceiveScreenState extends State<ReceiveScreen> with SingleTickerProvider
         }
       });
     }
+  }
+
+  /// Receive pressed: check the network, then open Wi-Fi Direct (or a hotspot if Wi-Fi Direct is unavailable).
+  /// If the device is already on a Wi-Fi network, only Wi-Fi Direct is tried (no hotspot), so the existing
+  /// Wi-Fi connection is not dropped.
+  Future<void> _startReceivingAndHost() async {
+    await _app.connection.startReceiving();
+    if (!mounted) return;
+    final l = _app.direct;
+    if (!l.supported || l.active || l.busy) return; // already hosting / joined / working
+    await l.startHosting(wifiDirect: true, hotspotFallback: !_app.connection.hasNetwork);
   }
 
   /// Android: if the system stops our hotspot / Wi-Fi Direct group, start it again quietly (no error screen).
