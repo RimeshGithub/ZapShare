@@ -69,9 +69,10 @@ class MainActivity : FlutterActivity() {
                 "mediaThumb" -> {
                     val path = call.argument<String>("path") ?: ""
                     val video = call.argument<Boolean>("video") ?: true
+                    val apk = call.argument<Boolean>("apk") ?: false
                     val size = call.argument<Int>("size") ?: 160
                     thumbPool.execute {
-                        val bytes = try { mediaThumb(path, video, size) } catch (e: Throwable) { null }
+                        val bytes = try { if (apk) apkIcon(path) else mediaThumb(path, video, size) } catch (e: Throwable) { null }
                         runOnUiThread { result.success(bytes) }
                     }
                 }
@@ -188,6 +189,19 @@ class MainActivity : FlutterActivity() {
     }
 
     // ------------------------------------------------- video / music thumbnails
+
+    /** Launcher icon of an .apk file (PNG), read straight from the archive; null if it has none / is not a plain apk. */
+    @Suppress("DEPRECATION")
+    private fun apkIcon(path: String): ByteArray? {
+        if (path.isEmpty() || !File(path).exists()) return null
+        val pm = packageManager
+        val info = pm.getPackageArchiveInfo(path, 0) ?: return null
+        val ai = info.applicationInfo ?: return null
+        ai.sourceDir = path
+        ai.publicSourceDir = path
+        if (ai.icon == 0) return null // no icon of its own: let the app show its default
+        return iconPng(ai.loadIcon(pm))
+    }
 
     /** JPEG bytes of a video frame (video=true) or an audio file's embedded cover art (video=false); null if none. */
     private fun mediaThumb(path: String, video: Boolean, size: Int): ByteArray? {

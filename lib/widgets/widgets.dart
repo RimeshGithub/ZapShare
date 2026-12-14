@@ -8,6 +8,62 @@ import '../services/media_thumbs.dart';
 import '../state/app_state.dart';
 import 'ui.dart';
 
+/// Format badge for document-like files: coloured tile with the extension (PDF, DOCX, XLSX, PPTX, ZIP ...).
+class DocStyle {
+  final String label;
+  final Color color;
+  const DocStyle(this.label, this.color);
+}
+
+const _pdfRed = Color(0xFFE53935);
+const _wordBlue = Color(0xFF2B579A);
+const _excelGreen = Color(0xFF217346);
+const _pptOrange = Color(0xFFD24726);
+const _textGrey = Color(0xFF607D8B);
+const _bookPurple = Color(0xFF7E57C2);
+const _archiveAmber = Color(0xFFF59E0B);
+
+const _docColors = <String, Color>{
+  'pdf': _pdfRed,
+  'doc': _wordBlue, 'docx': _wordBlue, 'odt': _wordBlue, 'rtf': _wordBlue, 'wps': _wordBlue,
+  'xls': _excelGreen, 'xlsx': _excelGreen, 'ods': _excelGreen, 'csv': _excelGreen,
+  'ppt': _pptOrange, 'pptx': _pptOrange, 'odp': _pptOrange,
+  'txt': _textGrey, 'md': _textGrey, 'log': _textGrey,
+  'epub': _bookPurple, 'mobi': _bookPurple, 'azw': _bookPurple, 'azw3': _bookPurple, 'djvu': _bookPurple, 'fb2': _bookPurple,
+  'chm': _bookPurple, 'umd': _bookPurple, 'ebk': _bookPurple,
+  'zip': _archiveAmber, 'rar': _archiveAmber, '7z': _archiveAmber, 'tar': _archiveAmber, 'gz': _archiveAmber,
+  'bz2': _archiveAmber, 'iso': _archiveAmber,
+};
+
+/// null for files that are not documents / e-books / archives (they keep the normal category icon).
+DocStyle? docStyleOf(String name) {
+  final dot = name.lastIndexOf('.');
+  if (dot < 0 || dot == name.length - 1) return null;
+  final ext = name.substring(dot + 1).toLowerCase();
+  final c = _docColors[ext];
+  return c == null ? null : DocStyle(ext.toUpperCase(), c);
+}
+
+class DocBadge extends StatelessWidget {
+  final DocStyle style;
+  final double size;
+  const DocBadge(this.style, {super.key, required this.size});
+  @override
+  Widget build(BuildContext context) {
+    final w = size * 0.74;
+    return Container(
+      width: w, height: w,
+      padding: EdgeInsets.symmetric(horizontal: w * 0.08),
+      decoration: BoxDecoration(color: style.color, borderRadius: BorderRadius.circular(w * 0.22)),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(style.label, maxLines: 1, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: w * 0.36, letterSpacing: 0.2, height: 1)),
+      ),
+    );
+  }
+}
+
 class FileThumb extends StatefulWidget {
   final String name, path;
   final bool allowImage;
@@ -20,18 +76,40 @@ class FileThumb extends StatefulWidget {
 class _FileThumbState extends State<FileThumb> {
   Future<Uint8List?>? _media;
 
-  bool get _wantsMedia {
-    final c = categorize(widget.name);
-    return (c == FileCategory.video || c == FileCategory.audio) &&
-        widget.allowImage &&
-        widget.path.isNotEmpty &&
-        MediaThumbs.supported;
+  /// Program icon: the real app icon of an .apk (Android) or of an .exe (Windows).
+  bool get _isAppIcon {
+    final n = widget.name.toLowerCase();
+    return (Platform.isAndroid && n.endsWith('.apk')) || (Platform.isWindows && n.endsWith('.exe'));
   }
 
-  void _resolve() {
-    _media = _wantsMedia && File(widget.path).existsSync()
-        ? MediaThumbs.get(widget.path, video: categorize(widget.name) == FileCategory.video, size: (widget.size * 3).round().clamp(96, 320))
-        : null;
+  bool get _wantsMedia {
+    final c = categorize(widget.name);
+    if (!widget.allowImage || widget.path.isEmpty) return false;
+    if (_isAppIcon) return true;
+    return (c == FileCategory.video || c == FileCategory.audio) && MediaThumbs.supported;
+  }
+
+  void _resolve([int attempt = 0]) {
+    final c = categorize(widget.name);
+    if (!(_wantsMedia && File(widget.path).existsSync())) {
+      _media = null;
+      return;
+    }
+    final f = MediaThumbs.get(widget.path,
+        video: c == FileCategory.video, appIcon: _isAppIcon, size: (widget.size * 3).round().clamp(96, 320));
+    _media = f;
+    // A file that was only just received can still be locked / unindexed: retry a couple of times.
+    f.then((v) {
+      if (v != null || attempt >= 2 || !mounted || !identical(_media, f)) return;
+      try {
+        if (DateTime.now().difference(File(widget.path).lastModifiedSync()).inMinutes >= 2) return;
+      } catch (_) {
+        return;
+      }
+      Future.delayed(Duration(milliseconds: 1500 * (attempt + 1)), () {
+        if (mounted && identical(_media, f)) setState(() => _resolve(attempt + 1));
+      });
+    });
   }
 
   @override
@@ -50,7 +128,9 @@ class _FileThumbState extends State<FileThumb> {
   Widget build(BuildContext context) {
     final size = widget.size;
     final cat = categorize(widget.name);
-    final icon = Icon(cat.icon, color: cat.color, size: size * 0.48);
+    final doc = docStyleOf(widget.name);
+    final Color tint = doc?.color ?? cat.color;
+    final Widget icon = doc != null ? DocBadge(doc, size: size) : Icon(cat.icon, color: cat.color, size: size * 0.48);
     Widget child = icon;
     if (cat == FileCategory.image && widget.allowImage && widget.path.isNotEmpty && File(widget.path).existsSync()) {
       child = Image.file(File(widget.path), fit: BoxFit.cover, width: size, height: size, cacheWidth: 120,
@@ -60,7 +140,13 @@ class _FileThumbState extends State<FileThumb> {
         future: _media,
         builder: (_, snap) {
           final bytes = snap.data;
-          if (bytes == null) return icon; // loading, or no frame / no cover art
+          if (bytes == null) return icon; // loading, or no frame / cover art / app icon
+          if (_isAppIcon) {
+            return Padding(
+              padding: EdgeInsets.all(size * 0.1),
+              child: Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => icon),
+            );
+          }
           return Stack(fit: StackFit.expand, children: [
             Image.memory(bytes, fit: BoxFit.cover, width: size, height: size, gaplessPlayback: true,
                 cacheWidth: (size * 3).round(), errorBuilder: (_, __, ___) => icon),
@@ -78,7 +164,7 @@ class _FileThumbState extends State<FileThumb> {
     }
     return Container(
       width: size, height: size, clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: cat.color.withOpacity(0.12), borderRadius: BorderRadius.circular(size * 0.3)),
+      decoration: BoxDecoration(color: tint.withOpacity(0.12), borderRadius: BorderRadius.circular(size * 0.3)),
       alignment: Alignment.center,
       child: child,
     );

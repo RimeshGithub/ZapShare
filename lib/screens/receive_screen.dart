@@ -10,6 +10,7 @@ import '../services/direct_link.dart';
 import '../services/transfer_service.dart';
 import '../state/app_state.dart';
 import '../widgets/direct_connect_button.dart';
+import '../widgets/file_access_gate.dart';
 import '../widgets/profile_widgets.dart';
 import '../widgets/ui.dart';
 import '../widgets/widgets.dart';
@@ -170,7 +171,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> with SingleTickerProvider
     final online = ip != null || hosting;
     return Scaffold(
       appBar: AppBar(title: const Text('Receive')),
-      body: Center(
+      body: FileAccessGate(
+        message: 'Allow file access so ZapShare can save the files you receive.',
+        child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: ListView(controller: _scroll, padding: const EdgeInsets.all(20), children: [
@@ -261,6 +264,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> with SingleTickerProvider
             const SizedBox(height: 12),
             _connectOptions(context, a),
           ]),
+        ),
         ),
       ),
     );

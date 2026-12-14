@@ -218,6 +218,24 @@ class _DesktopSendScreenState extends State<DesktopSendScreen> {
                         width: double.infinity,
                         child: f.category == FileCategory.image
                             ? Image.file(File(f.path), fit: BoxFit.contain, cacheWidth: 900, errorBuilder: (_, __, ___) => Icon(f.category.icon, size: 72, color: f.category.color))
+                            : f.name.toLowerCase().endsWith('.exe')
+                                ? FutureBuilder<Uint8List?>(
+                                    key: ValueKey(f.path),
+                                    future: MediaThumbs.get(f.path, video: false, appIcon: true, size: 256),
+                                    builder: (_, snap) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                      snap.data != null
+                                          ? SizedBox(width: 112, height: 112, child: Image.memory(snap.data!, fit: BoxFit.contain, gaplessPlayback: true))
+                                          : Icon(f.category.icon, size: 72, color: f.category.color),
+                                      const SizedBox(height: 8),
+                                      Text('Application', style: TextStyle(color: f.category.color)),
+                                    ]),
+                                  )
+                            : docStyleOf(f.name) != null
+                                ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                    DocBadge(docStyleOf(f.name)!, size: 120),
+                                    const SizedBox(height: 10),
+                                    Text(f.category.label, style: TextStyle(color: docStyleOf(f.name)!.color)),
+                                  ])
                             : (f.category == FileCategory.video || f.category == FileCategory.audio) && MediaThumbs.supported
                                 ? FutureBuilder<Uint8List?>(
                                     key: ValueKey(f.path),

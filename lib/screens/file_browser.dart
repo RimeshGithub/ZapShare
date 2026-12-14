@@ -248,7 +248,7 @@ class SelectionBar extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: InputChip(
-                      avatar: Icon(f.category.icon, size: 16, color: f.category.color),
+                      avatar: FileThumb(name: f.name, path: f.path, size: 24),
                       label: SizedBox(width: 90, child: Text(f.name, overflow: TextOverflow.ellipsis)),
                       onDeleted: () => a.togglePick(f.path, f.name, f.size),
                     ),

@@ -6,9 +6,11 @@ import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
+import '../core/safe_delete.dart';
 import '../core/utils.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../widgets/file_access_gate.dart';
 import '../widgets/ui.dart';
 import '../widgets/widgets.dart';
 
@@ -124,7 +126,8 @@ class _ReceivedScreenState extends State<ReceivedScreen> with WidgetsBindingObse
         actions: [IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh_rounded), onPressed: _reload)],
       ),
       Expanded(
-        child: counts.isEmpty
+        child: FileAccessGate(
+          child: counts.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : GridView.count(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -153,6 +156,7 @@ class _ReceivedScreenState extends State<ReceivedScreen> with WidgetsBindingObse
                     ),
                 ],
               ),
+        ),
       ),
     ]);
   }
@@ -187,13 +191,16 @@ class _ReceivedCategoryScreenState extends State<ReceivedCategoryScreen> {
 
   Future<void> _deleteSelected() async {
     if (!await confirmDelete(context, sel.length)) return;
+    String? problem;
     for (final path in sel.toList()) {
-      try {
-        await File(path).delete();
-      } catch (_) {}
+      final err = await deleteFileSafe(path);
+      if (err != null) problem = '${p.basename(path)}: $err';
     }
     sel.clear();
     await _load();
+    if (problem != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete $problem')));
+    }
   }
 
   int? _anchor; // last item picked, used as the start of a Shift range
@@ -312,9 +319,10 @@ class _ReceivedCategoryScreenState extends State<ReceivedCategoryScreen> {
                                         icon: const Icon(Icons.delete_outline_rounded),
                                         onPressed: () async {
                                           if (await confirmDelete(context, 1)) {
-                                            try {
-                                              await File(f.path).delete();
-                                            } catch (_) {}
+                                            final err = await deleteFileSafe(f.path);
+                                            if (err != null && context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete ${f.name}: $err')));
+                                            }
                                             _load();
                                           }
                                         },
@@ -355,10 +363,12 @@ class _PhotoViewerState extends State<PhotoViewer> {
   Future<void> _delete() async {
     final f = widget.files[cur];
     if (!await confirmDelete(context, 1)) return;
-    try {
-      await File(f.path).delete();
-    } catch (_) {}
+    final err = await deleteFileSafe(f.path);
     if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete ${f.name}: $err')));
+      return;
+    }
     if (widget.files.length == 1) {
       Navigator.pop(context);
       return;

@@ -116,7 +116,7 @@ class HostLinkBox extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: t.titleSmall),
-            Text(sub, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            if (!connected && !sending) Text(sub, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
             // Why Wi-Fi Direct was not used (e.g. "no Wi-Fi Direct" / "chip busy"), so the fallback is explained here.
             if (l.note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.note!, style: t.bodySmall?.copyWith(color: cs.outline))),
           ]),

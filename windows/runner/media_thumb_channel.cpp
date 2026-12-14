@@ -1,4 +1,4 @@
-// "zapshare/thumb": thumbnails for videos (frame) and music (embedded cover art) on Windows.
+// "zapshare/thumb": thumbnails for videos (frame), music (embedded cover art) and program icons (.exe) on Windows.
 // Uses the same shell thumbnail provider as File Explorer (IShellItemImageFactory), so whatever Explorer can show
 // a thumbnail for, the app can too. Files without a thumbnail return null and Dart falls back to the icon.
 // Work runs on 3 background COM threads; results are handed back to the platform thread through a message-only window.
@@ -43,6 +43,7 @@ constexpr wchar_t kWndClass[] = L"ZapShareThumbMsgWnd";
 struct Job {
   std::wstring path;
   int size;
+  bool icon;  // true = the file's own icon (exe), false = content thumbnail (video frame / cover art)
   ResultPtr result;
 };
 struct Done {
@@ -60,7 +61,7 @@ std::deque<Done> g_done;
 std::vector<std::thread> g_threads;
 HWND g_hwnd = nullptr;
 
-std::vector<uint8_t> MakeThumb(const std::wstring& path, int size) {
+std::vector<uint8_t> MakeThumb(const std::wstring& path, int size, bool icon) {
   std::vector<uint8_t> none;
 
   ComPtr<IShellItemImageFactory> factory;
@@ -68,8 +69,10 @@ std::vector<uint8_t> MakeThumb(const std::wstring& path, int size) {
 
   HBITMAP hbm = nullptr;
   SIZE sz{size, size};
-  // THUMBNAILONLY: fail (instead of returning a generic file icon) when the file has no real thumbnail.
-  if (FAILED(factory->GetImage(sz, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &hbm)) || !hbm) return none;
+  // Thumbnails: THUMBNAILONLY fails (instead of returning a generic file icon) when the file has no real thumbnail.
+  // Icons (.exe): ICONONLY returns the program's own embedded icon.
+  const int flags = (icon ? SIIGBF_ICONONLY : SIIGBF_THUMBNAILONLY) | SIIGBF_BIGGERSIZEOK;
+  if (FAILED(factory->GetImage(sz, flags, &hbm)) || !hbm) return none;
 
   BITMAP bm{};
   GetObjectW(hbm, sizeof(bm), &bm);
@@ -146,7 +149,7 @@ void Worker() {
     }
     std::vector<uint8_t> bytes;
     try {
-      bytes = MakeThumb(job.path, job.size);
+      bytes = MakeThumb(job.path, job.size, job.icon);
     } catch (...) {
     }
     {
@@ -206,10 +209,15 @@ void RegisterMediaThumbChannel(flutter::BinaryMessenger* messenger) {
         }
         std::string path;
         int size = 160;
+        bool icon = false;
         if (const auto* args = std::get_if<EncodableMap>(call.arguments())) {
           auto p = args->find(EncodableValue("path"));
           if (p != args->end()) {
             if (const auto* s = std::get_if<std::string>(&p->second)) path = *s;
+          }
+          auto ic = args->find(EncodableValue("icon"));
+          if (ic != args->end()) {
+            if (const auto* b = std::get_if<bool>(&ic->second)) icon = *b;
           }
           auto z = args->find(EncodableValue("size"));
           if (z != args->end()) {
@@ -225,7 +233,7 @@ void RegisterMediaThumbChannel(flutter::BinaryMessenger* messenger) {
         ResultPtr r(std::move(result));
         {
           std::lock_guard<std::mutex> lk(g_mu);
-          g_jobs.push_back(Job{Widen(path), size, r});
+          g_jobs.push_back(Job{Widen(path), size, icon, r});
         }
         g_cv.notify_one();
       });

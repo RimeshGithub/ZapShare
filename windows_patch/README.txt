@@ -38,3 +38,5 @@ Uses the same thumbnails File Explorer shows: videos need a codec/thumbnail hand
 mov, avi, wmv work out of the box; mkv/webm need the free "Web Media Extensions"/"VP9" Store extensions or a
 codec pack), music shows its embedded album art. Anything Explorer shows only a generic icon for keeps the
 app's icon too. Do a full rebuild (flutter run -d windows) after adding the native files.
+
+App icons: .exe files in the lists show the program's own icon (same plugin, ICONONLY mode). Nothing extra to set up.
