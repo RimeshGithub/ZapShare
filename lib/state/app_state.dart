@@ -111,6 +111,11 @@ class AppState extends ChangeNotifier {
       ..onHello = ((m, ip) => discovery.ingest(m, ip))
       ..avatarBytes = (() => _shareAvatar)
       ..onItem = ((i) {
+        // A new batch starts: drop finished items of earlier batches (they stay in History).
+        // Anything still running keeps its card.
+        if (!transfers.any((t) => t.session == i.session)) {
+          transfers.removeWhere((t) => t.session != i.session && !t.running);
+        }
         transfers.insert(0, i);
         // A new incoming batch: show the transfers view on this device too.
         if (!i.outgoing && _viewedIn.add(i.session)) requestTransferView();

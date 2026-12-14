@@ -1,23 +1,80 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/models.dart';
+import '../services/media_thumbs.dart';
 import '../state/app_state.dart';
 import 'ui.dart';
 
-class FileThumb extends StatelessWidget {
+class FileThumb extends StatefulWidget {
   final String name, path;
   final bool allowImage;
   final double size;
   const FileThumb({super.key, required this.name, required this.path, this.allowImage = true, this.size = 48});
   @override
+  State<FileThumb> createState() => _FileThumbState();
+}
+
+class _FileThumbState extends State<FileThumb> {
+  Future<Uint8List?>? _media;
+
+  bool get _wantsMedia {
+    final c = categorize(widget.name);
+    return (c == FileCategory.video || c == FileCategory.audio) &&
+        widget.allowImage &&
+        widget.path.isNotEmpty &&
+        MediaThumbs.supported;
+  }
+
+  void _resolve() {
+    _media = _wantsMedia && File(widget.path).existsSync()
+        ? MediaThumbs.get(widget.path, video: categorize(widget.name) == FileCategory.video, size: (widget.size * 3).round().clamp(96, 320))
+        : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(FileThumb old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path || old.name != widget.name || old.allowImage != widget.allowImage) _resolve();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final cat = categorize(name);
-    Widget child = Icon(cat.icon, color: cat.color, size: size * 0.48);
-    if (cat == FileCategory.image && allowImage && path.isNotEmpty && File(path).existsSync()) {
-      child = Image.file(File(path), fit: BoxFit.cover, width: size, height: size, cacheWidth: 120,
-          errorBuilder: (_, __, ___) => Icon(cat.icon, color: cat.color, size: size * 0.48));
+    final size = widget.size;
+    final cat = categorize(widget.name);
+    final icon = Icon(cat.icon, color: cat.color, size: size * 0.48);
+    Widget child = icon;
+    if (cat == FileCategory.image && widget.allowImage && widget.path.isNotEmpty && File(widget.path).existsSync()) {
+      child = Image.file(File(widget.path), fit: BoxFit.cover, width: size, height: size, cacheWidth: 120,
+          errorBuilder: (_, __, ___) => icon);
+    } else if (_media != null) {
+      child = FutureBuilder<Uint8List?>(
+        future: _media,
+        builder: (_, snap) {
+          final bytes = snap.data;
+          if (bytes == null) return icon; // loading, or no frame / no cover art
+          return Stack(fit: StackFit.expand, children: [
+            Image.memory(bytes, fit: BoxFit.cover, width: size, height: size, gaplessPlayback: true,
+                cacheWidth: (size * 3).round(), errorBuilder: (_, __, ___) => icon),
+            if (cat == FileCategory.video)
+              Center(
+                child: Container(
+                  width: size * 0.42, height: size * 0.42,
+                  decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                  child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: size * 0.3),
+                ),
+              ),
+          ]);
+        },
+      );
     }
     return Container(
       width: size, height: size, clipBehavior: Clip.antiAlias,

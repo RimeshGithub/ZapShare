@@ -1,6 +1,7 @@
 import '../widgets/instant_route.dart';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../core/utils.dart';
 import '../models/models.dart';
+import '../services/media_thumbs.dart';
 import '../state/app_state.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
@@ -216,6 +218,22 @@ class _DesktopSendScreenState extends State<DesktopSendScreen> {
                         width: double.infinity,
                         child: f.category == FileCategory.image
                             ? Image.file(File(f.path), fit: BoxFit.contain, cacheWidth: 900, errorBuilder: (_, __, ___) => Icon(f.category.icon, size: 72, color: f.category.color))
+                            : (f.category == FileCategory.video || f.category == FileCategory.audio) && MediaThumbs.supported
+                                ? FutureBuilder<Uint8List?>(
+                                    key: ValueKey(f.path),
+                                    future: MediaThumbs.get(f.path, video: f.category == FileCategory.video, size: 512),
+                                    builder: (_, snap) => snap.data != null
+                                        ? Stack(alignment: Alignment.center, children: [
+                                            Positioned.fill(child: Image.memory(snap.data!, fit: BoxFit.contain, gaplessPlayback: true)),
+                                            if (f.category == FileCategory.video)
+                                              const Icon(Icons.play_circle_fill_rounded, size: 64, color: Colors.white70),
+                                          ])
+                                        : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                            Icon(f.category == FileCategory.video ? Icons.play_circle_fill_rounded : f.category.icon, size: 72, color: f.category.color),
+                                            const SizedBox(height: 8),
+                                            Text(f.category.label, style: TextStyle(color: f.category.color)),
+                                          ]),
+                                  )
                             : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                                 Icon(f.category == FileCategory.video ? Icons.play_circle_fill_rounded : f.category.icon, size: 72, color: f.category.color),
                                 const SizedBox(height: 8),

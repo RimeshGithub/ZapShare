@@ -19,3 +19,22 @@ Windows Wi-Fi Direct plugin (C++/WinRT) - 4 small edits in the generated windows
 Requirements on the PC: a Wi-Fi adapter whose driver supports Wi-Fi Direct (most Intel/Qualcomm/Realtek
 adapters from the last years do) and Wi-Fi turned ON. If Wi-Fi Direct is unavailable the app tells the user and
 falls back to the Windows Mobile Hotspot.
+
+
+---------------------------------------------------------------------------------------------------
+Video / music thumbnails on Windows (media_thumb_channel.cpp / .h) - same 3 steps as above:
+
+1. Copy media_thumb_channel.h and media_thumb_channel.cpp to  windows/runner/
+2. windows/runner/CMakeLists.txt - add  "media_thumb_channel.cpp"  to add_executable(...)
+   (the needed system libraries are linked from the .cpp itself; nothing else to add)
+3. windows/runner/flutter_window.cpp
+       #include "media_thumb_channel.h"
+   in OnCreate(), next to RegisterWifiDirectChannel(...):
+       RegisterMediaThumbChannel(flutter_controller_->engine()->messenger());
+   in OnDestroy(), next to ShutdownWifiDirectChannel():
+       ShutdownMediaThumbChannel();
+
+Uses the same thumbnails File Explorer shows: videos need a codec/thumbnail handler Windows knows (mp4/H.264,
+mov, avi, wmv work out of the box; mkv/webm need the free "Web Media Extensions"/"VP9" Store extensions or a
+codec pack), music shows its embedded album art. Anything Explorer shows only a generic icon for keeps the
+app's icon too. Do a full rebuild (flutter run -d windows) after adding the native files.

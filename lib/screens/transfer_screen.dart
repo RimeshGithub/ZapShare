@@ -40,7 +40,7 @@ class _TransferBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = context.watch<AppState>();
-    final list = a.transfers; // everything stays until "Clear finished" is pressed
+    final list = a.transfers; // finished items of earlier batches are dropped when a new batch starts (see AppState.onItem)
     return Scaffold(
       appBar: AppBar(
         title: const Text('Transfers'),
@@ -50,15 +50,30 @@ class _TransferBody extends StatelessWidget {
           // TextButton(onPressed: a.clearFinished, child: const Text('Clear finished')),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-              onPressed: () {
-                Navigator.of(context).popUntil((r) => r.isFirst);
-                a.clearAll(); // start the new selection empty
-                a.tab = 1; // the Send screen
-              },
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Send more'),
-            ),
+      // "Send more" is disabled while any transfer is still running (active / paused / waiting).
+      floatingActionButton: ListenableBuilder(
+        listenable: Listenable.merge(list),
+        builder: (context, _) {
+          final busy = list.any((t) => t.running);
+          final cs = Theme.of(context).colorScheme;
+          return FloatingActionButton.extended(
+            onPressed: busy
+                ? null
+                : () {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    a.clearAll(); // start the new selection empty
+                    a.tab = 1; // the Send screen
+                  },
+            tooltip: busy ? 'Wait for the current transfer to finish' : null,
+            backgroundColor: busy ? cs.onSurface.withOpacity(0.12) : null,
+            foregroundColor: busy ? cs.onSurface.withOpacity(0.38) : null,
+            elevation: busy ? 0 : null,
+            highlightElevation: busy ? 0 : null,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Send more'),
+          );
+        },
+      ),
       body: SafeArea(
         child: Column(children: [
           const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: DirectBanner()),
