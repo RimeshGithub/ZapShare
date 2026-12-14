@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
     private var hotspot: WifiManager.LocalOnlyHotspotReservation? = null
     private var netCb: ConnectivityManager.NetworkCallback? = null
     private var pendingPerm: ((Boolean) -> Unit)? = null
+    private val thumbPool = java.util.concurrent.Executors.newFixedThreadPool(3)
 
     // Wi-Fi Direct (WifiP2pManager)
     private var p2p: WifiP2pManager? = null
@@ -64,6 +65,15 @@ class MainActivity : FlutterActivity() {
                 "listApps" -> thread {
                     val list = try { listApps() } catch (e: Exception) { emptyList<Map<String, Any?>>() }
                     runOnUiThread { result.success(list) }
+                }
+                "mediaThumb" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    val video = call.argument<Boolean>("video") ?: true
+                    val size = call.argument<Int>("size") ?: 160
+                    thumbPool.execute {
+                        val bytes = try { mediaThumb(path, video, size) } catch (e: Throwable) { null }
+                        runOnUiThread { result.success(bytes) }
+                    }
                 }
                 "startHotspot" -> startHotspot(result)
                 "hostIp" -> result.success(hostIp())
@@ -175,6 +185,41 @@ class MainActivity : FlutterActivity() {
             )
         }
         return res
+    }
+
+    // ------------------------------------------------- video / music thumbnails
+
+    /** JPEG bytes of a video frame (video=true) or an audio file's embedded cover art (video=false); null if none. */
+    private fun mediaThumb(path: String, video: Boolean, size: Int): ByteArray? {
+        if (path.isEmpty() || !File(path).exists()) return null
+        val mmr = android.media.MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(path)
+            var bmp: Bitmap? = null
+            if (video) {
+                bmp = mmr.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: mmr.getFrameAtTime(0L)
+                    ?: mmr.frameAtTime
+            } else {
+                val pic = mmr.embeddedPicture ?: return null
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) sample *= 2
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                bmp = android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.size, opts)
+            }
+            if (bmp == null) return null
+            // centre-crop to a square, then scale down to `size`
+            val side = minOf(bmp.width, bmp.height)
+            val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+            val out = if (side > size) Bitmap.createScaledBitmap(sq, size, size, true) else sq
+            val bos = ByteArrayOutputStream()
+            out.compress(Bitmap.CompressFormat.JPEG, 82, bos)
+            return bos.toByteArray()
+        } finally {
+            try { mmr.release() } catch (_: Throwable) {}
+        }
     }
 
     // -------------------------------------------------- hotspot (sender side)
