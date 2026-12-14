@@ -79,14 +79,13 @@ class OnboardingScreen extends StatelessWidget {
     return Scaffold(
       body: LayoutBuilder(builder: (context, c) {
         if (c.maxWidth >= 900) {
-          return Row(children: [
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: const BoxDecoration(gradient: Brand.darkGradient),
-                padding: const EdgeInsets.all(48),
-                alignment: Alignment.center,
-                child: Stack(alignment: Alignment.center, children: [
+              // Every layer is sized by the column itself (StackFit.expand + Positioned.fill), not by the
+              // brand content in the middle, so the gradient and the decorative circles cover the whole panel.
+              child: ClipRect(
+                child: Stack(fit: StackFit.expand, children: [
+                  const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: Brand.darkGradient))),
                   Positioned(
                     top: -120, left: -120,
                     child: Container(width: 380, height: 380, decoration: BoxDecoration(shape: BoxShape.circle, color: Brand.blue.withOpacity(0.22))),
@@ -95,7 +94,14 @@ class OnboardingScreen extends StatelessWidget {
                     bottom: -140, right: -100,
                     child: Container(width: 340, height: 340, decoration: BoxDecoration(shape: BoxShape.circle, color: Brand.blueBright.withOpacity(0.12))),
                   ),
-                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: brand(onDark: true)),
+                  Positioned.fill(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(48),
+                        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: brand(onDark: true)),
+                      ),
+                    ),
+                  ),
                 ]),
               ),
             ),
